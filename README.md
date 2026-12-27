@@ -1,6 +1,9 @@
 # Catálogo web estático de Calibre
 
-Genera una página web estática (solo consulta: sin archivos `.epub`/`.pdf`, sin rutas locales y sin servidor 24/7) a partir de tu biblioteca local de Calibre.
+Genera y publica una página web estática de solo consulta (sin archivos `.epub`/`.pdf`, sin rutas locales y sin servidor 24/7) a partir de tu biblioteca local de Calibre.
+
+- **Catálogo online:** https://tonywebsoc.github.io/calibre/
+- **Repositorio de publicación:** https://github.com/tonywebsoc/calibre
 
 ## Qué incluye
 - **Búsqueda instantánea** (sin distinguir tildes ni mayúsculas) por título, autor, serie, etiqueta, editorial, ISBN o sinopsis.
@@ -9,50 +12,45 @@ Genera una página web estática (solo consulta: sin archivos `.epub`/`.pdf`, si
 - **Vista en cuadrícula (portadas) o lista compacta**, además de **modo claro/oscuro**.
 - **Ficha de detalle** con navegación por teclado (`Esc`, `←`, `→`), sinopsis sanitizada, botón para copiar ISBN y enlaces rápidos a Open Library y Goodreads.
 - **Seguro para tu biblioteca:** lee una copia temporal de `metadata.db` (nunca modifica la original) y funciona incluso con Calibre abierto.
-- **Funciona en local y en la web:** además de `dist/data/books.json`, genera `dist/data/books.js` para que puedas abrir `dist/index.html` con doble clic.
+- **Funciona en local y en la web:** además de `dist/data/books.json`, genera `dist/data/books.js` para poder abrir `dist/index.html` con doble clic.
 
-## Estructura
-- `config.json` — Ruta a tu biblioteca, título, subtítulo y calidad/tamaño de portadas.
-- `build_catalog.py` — Script que extrae metadatos y optimiza portadas a WebP (usando Pillow incluido en Calibre, sin instalar nada).
-- `site/` — Plantilla web (`index.html`, `styles.css`, `app.js`).
-- `actualizar_catalogo.bat` — Doble clic para regenerar `dist/` (y si configuras un repositorio Git, también hace `commit` y `push`).
-- `dist/` — Carpeta final lista para publicar en internet tal cual.
+## Estructura del proyecto
+- `config.json` — Configuración local (ruta de la biblioteca, título, subtítulo, calidad/tamaño de portadas y datos del repositorio de GitHub). **No se sube al repositorio público.**
+- `build_catalog.py` — Extrae los metadatos desde `metadata.db` y optimiza las portadas a WebP usando el Pillow incluido en `calibre-debug.exe` (sin instalar dependencias extra).
+- `site/` — Plantilla web fuente (`index.html`, `styles.css`, `app.js`).
+- `dist/` — Resultado generado listo para publicar (`index.html`, `styles.css`, `app.js`, `data/`, `covers/`).
+- `publish_to_github.ps1` — Sincroniza **únicamente** los archivos generados de `dist/` con la raíz de `tonywebsoc/calibre` mediante `.deploy_repo/`, conservando `.git/` y `.github/workflows/static.yml` y eliminando portadas de libros borrados en Calibre.
+- `.deploy_repo/` — Clon local de `tonywebsoc/calibre` usado exclusivamente para la publicación automática (ignorado en `.gitignore`).
+- `actualizar_catalogo.bat` — Lanzador en 1 clic: regenera `dist/` y ejecuta `publish_to_github.ps1`.
 
-## Cómo actualizar el catálogo
-Cada vez que añadas o edites libros en Calibre, haz doble clic en:
-```
+## Cómo actualizar el catálogo online
+Cada vez que añadas, edites o elimines libros en Calibre, haz doble clic en:
+```text
 actualizar_catalogo.bat
 ```
-O desde PowerShell:
+El proceso hace dos pasos:
+1. **Regenera `dist/`** leyendo la copia temporal de `metadata.db` y optimizando portadas a WebP.
+2. **Publica los cambios en GitHub** desde `.deploy_repo/` (si detecta cambios reales, crea el commit `Actualizar catalogo (YYYY-MM-DD HH:MM)` y ejecuta `git push`).
+
+La primera vez que haya cambios para subir, Windows abrirá una ventana de inicio de sesión de GitHub (Git Credential Manager); después queda guardado para las siguientes ejecuciones. Tras el `push`, GitHub Actions tarda unos 30–60 segundos en actualizar https://tonywebsoc.github.io/calibre/.
+
+### Comandos manuales opcionales
+Regenerar solo en local:
 ```powershell
 & "C:\Program Files\Calibre2\calibre-debug.exe" build_catalog.py
 ```
+Simular la publicación sin hacer commit ni push:
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File publish_to_github.ps1 -DryRun
+```
 
-## Cómo publicarlo gratis en internet
+## Cómo está configurado GitHub Pages
+- El repositorio público `tonywebsoc/calibre` contiene en su raíz únicamente el contenido de `dist/` (`index.html`, `styles.css`, `app.js`, `data/`, `covers/`).
+- En **Settings → Pages → Source** está activado **GitHub Actions**.
+- El workflow `.github/workflows/static.yml` del repositorio despliega la raíz (`path: '.'`) directamente a GitHub Pages cada vez que se hace `push` a `main`.
 
-### Opción A — Cloudflare Pages (la más rápida, sin usar Git)
-1. Crea una cuenta gratuita en https://dash.cloudflare.com
-2. Ve a **Workers & Pages → Create → Pages → Upload assets**.
-3. Arrastra la carpeta `dist/` y pulsa **Deploy**.
-4. Obtendrás una URL `https://tu-catalogo.pages.dev` accesible desde cualquier móvil o ordenador.
+> **Privacidad:** `config.json` (que contiene la ruta local `C:\Users\...`) permanece solo en tu ordenador. El catálogo publicado contiene únicamente metadatos, sinopsis y portadas optimizadas.
 
-### Opción B — Netlify Drop (igual de rápido)
-1. Entra en https://app.netlify.com/drop
-2. Arrastra la carpeta `dist/`.
-3. Te dará una URL pública al instante; puedes actualizarla arrastrando de nuevo `dist/` cuando quieras.
-
-### Opción C — GitHub Pages (actualización automática en 1 clic)
-1. Crea un repositorio nuevo en GitHub (por ejemplo `mi-biblioteca`).
-2. Inicializa Git en esta carpeta y sube los archivos:
-   ```powershell
-   git init
-   git add .
-   git commit -m "Primera version del catalogo"
-   git branch -M main
-   git remote add origin https://github.com/TU_USUARIO/mi-biblioteca.git
-   git push -u origin main
-   ```
-3. En GitHub, ve a **Settings → Pages → Source: GitHub Actions**. El repositorio ya incluye `.github/workflows/pages.yml`, que publicará automáticamente la carpeta `dist/`.
-4. A partir de ahí, cada vez que ejecutes `actualizar_catalogo.bat`, regenerará `dist/` y subirá automáticamente los cambios.
-
-> **Nota de privacidad:** Si solo quieres el catálogo en un enlace privado o protegido con contraseña, Cloudflare Pages permite añadir **Cloudflare Access** (gratis hasta 50 usuarios) o Netlify ofrece protección con contraseña en planes de pago.
+## Notas y recuperación
+- Si en algún momento quieres re-vincular `.deploy_repo/` desde cero, borra la carpeta `.deploy_repo/` y vuelve a ejecutar `actualizar_catalogo.bat`: se clonará de nuevo automáticamente.
+- El catálogo también puede subirse manualmente a **Cloudflare Pages** (*Upload assets* con la carpeta `dist/`) o **Netlify Drop** (https://app.netlify.com/drop) arrastrando `dist/`.
